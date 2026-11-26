@@ -351,7 +351,8 @@ Useful engine-specific files:
   SST construction; upgraded indices need no extra read. Blob files need not be
   rewritten for this backfill. A trivial SST move does not rebuild properties.
 - Missing blobs from GC-obsolete LSM entries keep their old indices. Other
-  backfill read failures fail SST construction. Forced bottommost compaction can
+  backfill read failures fail SST construction and delete both active and rotated
+  output blobs that have not been installed. Forced bottommost compaction can
   rebuild cold SSTs, but its read/decompression cost needs operational budgeting.
 
 ## Backup And Restore

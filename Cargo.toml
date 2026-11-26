@@ -234,6 +234,10 @@ sysinfo = { git = "https://github.com/tikv/sysinfo", branch = "0.26-fix-cpu" }
 # [patch.'https://github.com/tikv/rust-rocksdb']
 # rocksdb = { git = "https://github.com/your_github_id/rust-rocksdb", branch = "your_branch" }
 
+# Pin the matching raw-size reader/writer until the dependency changes land upstream.
+[patch."https://github.com/tikv/rust-rocksdb.git"]
+rocksdb = { git = "https://github.com/hbisheng/rust-rocksdb.git", rev = "eff70f32d33783067f7fd7d9c473f32d52d42dad" }
+
 [workspace]
 # See https://github.com/rust-lang/rfcs/blob/master/text/2957-cargo-features2.md
 # Without resolver = 2, using `cargo build --features x` to build `cmd`
