@@ -336,6 +336,24 @@ Useful engine-specific files:
 - `components/engine_rocks/src/misc.rs`
 - `components/raft_log_engine/src/lib.rs`
 
+### Titan blob-index size contract
+
+- `rocksdb.<cf>.titan.enable-blob-index-raw-size` is disabled by default and takes
+  effect after restart. Readers always accept legacy and version 2 indices.
+- Enable writing only after upgrading all TiKV nodes and tools that read the
+  engine. Version 2 indices prevent downgrade to older readers; disabling the
+  option does not remove indices already written in the new format.
+- The stored size is the uncompressed **value** length. Range-property collectors
+  use it directly and add the index/key overhead separately. Legacy indices
+  retain the global compression estimate until their SSTs are rewritten.
+- With the option enabled, Titan captures value length during flush, GC, and
+  level merge. Reused legacy indices require a blob read/decompression during
+  SST construction; upgraded indices need no extra read. Blob files need not be
+  rewritten for this backfill. A trivial SST move does not rebuild properties.
+- Missing blobs from GC-obsolete LSM entries keep their old indices. Other
+  backfill read failures fail SST construction. Forced bottommost compaction can
+  rebuild cold SSTs, but its read/decompression cost needs operational budgeting.
+
 ## Backup And Restore
 
 - `components/backup` owns backup request processing and writing backup output.

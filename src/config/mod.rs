@@ -137,6 +137,12 @@ fn bloom_filter_ratio(et: EngineType) -> f64 {
 #[serde(default)]
 #[serde(rename_all = "kebab-case")]
 pub struct TitanCfConfig {
+    /// Write raw value sizes into new blob indices and backfill legacy indices
+    /// during SST construction. Enable after upgrading all readers. Once new
+    /// indices are written, downgrading to an older reader is unsafe, even if
+    /// this setting is disabled again. Takes effect after restart.
+    #[online_config(skip)]
+    pub enable_blob_index_raw_size: bool,
     pub min_blob_size: Option<ReadableSize>,
     pub blob_file_compression: CompressionType,
     #[online_config(skip)]
@@ -177,6 +183,7 @@ impl Default for TitanCfConfig {
     #[allow(deprecated)]
     fn default() -> Self {
         Self {
+            enable_blob_index_raw_size: false,
             min_blob_size: None, /* 32KB for newly created instances, and keep config value from
                                   * old installation.
                                   * The logic is in `optional_default_cfg_adjust_with` */
@@ -208,6 +215,7 @@ impl TitanCfConfig {
 
     fn build_opts(&self, cache: &Cache) -> RocksTitanDbOptions {
         let mut opts = RocksTitanDbOptions::new();
+        opts.set_enable_blob_index_raw_size(self.enable_blob_index_raw_size);
         opts.set_min_blob_size(self.min_blob_size.unwrap_or(DEFAULT_MIN_BLOB_SIZE).0);
         opts.set_blob_file_compression(self.blob_file_compression.into());
         // To try zstd dict compression, set dict size to 4k, sample size to 100X dict
@@ -6491,6 +6499,17 @@ mod tests {
         cfg_controller
             .update_config("memory.profiling_sample_per_bytes", "invalid")
             .unwrap_err();
+    }
+
+    #[test]
+    fn test_titan_blob_index_raw_size_config() {
+        let cache = Cache::new_lru_cache(LRUCacheOptions::new());
+        let mut cfg = TitanCfConfig::default();
+        assert!(!cfg.build_opts(&cache).enable_blob_index_raw_size());
+        cfg.enable_blob_index_raw_size = true;
+        assert!(cfg.build_opts(&cache).enable_blob_index_raw_size());
+        let cfg: TitanCfConfig = toml::from_str("enable-blob-index-raw-size = true").unwrap();
+        assert!(cfg.enable_blob_index_raw_size);
     }
 
     #[test]

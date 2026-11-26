@@ -63,9 +63,13 @@ fn get_entry_size(
         DBEntryType::Put => Ok(value.len() as u64),
         DBEntryType::BlobIndex => match TitanBlobIndex::decode(value) {
             Ok(index) => {
-                // Estimate the raw blob size using the Titan compression factor.
-                let estimation = (index.blob_size as f64 * titan_compression_factor) as u64;
-                let blob_raw_size = estimation.min(titan_max_blob_size).max(index.blob_size);
+                let blob_raw_size = if index.has_raw_value_size {
+                    index.raw_value_size
+                } else {
+                    // Legacy indices still need the compression estimate until rewritten.
+                    let estimation = (index.blob_size as f64 * titan_compression_factor) as u64;
+                    estimation.min(titan_max_blob_size).max(index.blob_size)
+                };
                 Ok(blob_raw_size + value.len() as u64)
             }
             Err(_) => Err(()),
@@ -1011,6 +1015,94 @@ mod tests {
         let mut index = TitanBlobIndex::default();
         index.blob_size = blob_size;
         index.encode()
+    }
+
+    #[test]
+    fn test_titan_raw_size_repairs_sst_properties() {
+        use rocksdb::{
+            ColumnFamilyOptions, CompactOptions, DB, DBBottommostLevelCompaction,
+            DBCompressionType, DBOptions, FlushOptions, TitanDBOptions, Writable,
+        };
+
+        struct BadFactorFactory;
+        impl TablePropertiesCollectorFactory<RangePropertiesCollector> for BadFactorFactory {
+            fn create_table_properties_collector(&mut self, _: u32) -> RangePropertiesCollector {
+                RangePropertiesCollector {
+                    titan_compression_factor: 5000.0,
+                    should_reload_titan_stats: false,
+                    ..Default::default()
+                }
+            }
+        }
+        let path = Builder::new()
+            .prefix("raw_size_properties")
+            .tempdir()
+            .unwrap();
+        let open = |enable| {
+            let mut titan = TitanDBOptions::new();
+            titan.set_min_blob_size(1);
+            titan.set_blob_file_compression(DBCompressionType::Zstd);
+            titan.set_disable_background_gc(true);
+            titan.set_enable_blob_index_raw_size(enable);
+            let mut opts = DBOptions::new();
+            opts.create_if_missing(true);
+            opts.set_titandb_options(&titan);
+            let mut cf = ColumnFamilyOptions::new();
+            cf.set_disable_auto_compactions(true);
+            cf.set_titandb_options(&titan);
+            cf.add_table_properties_collector_factory("range", BadFactorFactory);
+            DB::open_cf(opts, path.path().to_str().unwrap(), vec![("default", cf)]).unwrap()
+        };
+        let total_size = |db: &DB| -> u64 {
+            db.get_properties_of_all_tables()
+                .unwrap()
+                .iter()
+                .map(|(_, table)| {
+                    let props = RangeProperties::decode(table.user_collected_properties()).unwrap();
+                    props.offsets.last().unwrap().1.size
+                })
+                .sum()
+        };
+        let value = vec![b'a'; 32768];
+        let db = open(false);
+        db.put(b"key", &value).unwrap();
+        let mut flush = FlushOptions::default();
+        flush.set_wait(true);
+        db.flush(&flush).unwrap();
+        let inflated = total_size(&db);
+        assert!(inflated > value.len() as u64 * 2);
+        drop(db);
+
+        let db = open(true);
+        // Reopening alone does not repair persisted properties.
+        assert_eq!(total_size(&db), inflated);
+        let mut compact = CompactOptions::new();
+        compact.set_bottommost_level_compaction(DBBottommostLevelCompaction::Force);
+        db.compact_range_cf_opt(db.cf_handle("default").unwrap(), &compact, None, None);
+        let repaired = total_size(&db);
+        let key_and_value = value.len() as u64 + 3;
+        assert!((key_and_value..=key_and_value + 32).contains(&repaired));
+        assert_eq!(&*db.get(b"key").unwrap().unwrap(), value.as_slice());
+        // The same bad factor is still present on a second compaction.
+        db.compact_range_cf_opt(db.cf_handle("default").unwrap(), &compact, None, None);
+        assert_eq!(total_size(&db), repaired);
+    }
+
+    #[test]
+    fn test_blob_index_raw_value_size() {
+        let mut index = TitanBlobIndex::default();
+        index.blob_size = 100;
+        index.has_raw_value_size = true;
+        for raw_size in [0, 1, 32_768, 2_536_607] {
+            index.raw_value_size = raw_size;
+            let encoded = index.encode();
+            for (factor, max_size) in [(0.0, 0), (700.0, 1), (5000.0, u64::MAX)] {
+                assert_eq!(
+                    get_entry_size(&encoded, DBEntryType::BlobIndex, factor, max_size),
+                    Ok(raw_size + encoded.len() as u64),
+                );
+            }
+        }
     }
 
     #[test]

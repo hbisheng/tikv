@@ -1067,6 +1067,14 @@
 ## before v7.6.0 of which the default value is 1KB.
 # min-blob-size = "32KB"
 
+## Record raw value sizes in new blob indices and backfill old indices when SSTs
+## are rebuilt. Default: false. Requires restart. Enable only after all TiKV
+## nodes and other readers have been upgraded to support the new index format.
+## Once enabled, older readers cannot read new indices; turning this off does
+## not restore downgrade compatibility. Backfilling reads and decompresses old
+## blobs, so a full rewrite of existing SSTs can add substantial I/O and CPU.
+# enable-blob-index-raw-size = false
+
 ## The compression algorithm used to compress data in blob files.
 ## Compression method.
 ##   no:     kNoCompression
