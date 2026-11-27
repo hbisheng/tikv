@@ -728,11 +728,11 @@ mod tests {
                     let range = RangeProperties::decode(properties).unwrap();
                     size += range.offsets.last().unwrap().1.size;
                     if enabled {
-                        let array = properties.get(b"TitanDB.blob_raw_sizes.v1").unwrap();
-                        assert_eq!(array.len(), 32 * 8);
-                        for (i, bytes) in array.chunks_exact(8).enumerate() {
+                        let array = properties.get(b"TitanDB.blob_raw_sizes_by_address.v1").unwrap();
+                        assert_eq!(array.len(), 32 * 24);
+                        for (i, bytes) in array.chunks_exact(24).enumerate() {
                             assert_eq!(
-                                u64::from_le_bytes(bytes.try_into().unwrap()),
+                                u64::from_le_bytes(bytes[16..24].try_into().unwrap()),
                                 4096 + i as u64
                             );
                         }

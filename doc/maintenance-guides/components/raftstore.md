@@ -67,16 +67,17 @@ keep an unknown array slot and count only key/index bytes; a later compaction
 retries them. Recovery flush reads durable blob files directly. Existing
 in-memory Region estimates still follow the usual split-check refresh lifecycle.
 
-The per-blob array `TitanDB.blob_raw_sizes.v1` follows physical BlobIndex order
-in each SST. Sparse internal-key anchors in `TitanDB.blob_raw_size_anchors.v1`
-let compaction input iterators locate an array slot after a seek, then advance
-the slot with the input entry. RocksDB carries the raw length through merging,
-filtering, and output building without encoding it in the BlobIndex or WAL.
-Compaction no longer pre-scans input SSTs or builds a BlobIndex-to-size map.
-Files without the array/anchors use the normal input iterator and backfill
-unknown lengths when needed. Inline-only SSTs write neither property.
-The array shares the table reader's property buffer; it still loads with the
-whole properties block, so large blob-heavy SSTs retain that metadata cost.
+The property `TitanDB.blob_raw_sizes_by_address.v1` stores sorted fixed64
+triples `(blob file number, offset, raw size)`, 24 bytes per blob entry. Input
+iterators binary-search the existing property buffer using the current
+BlobIndex's address; they do not track ordinal positions or rewind after seeks.
+For duplicate addresses, known lengths sort before unknown lengths. RocksDB
+carries the length through compaction without encoding it in the BlobIndex or
+WAL. Output collectors sort their entries when finishing the SST.
+Old SSTs, including the positional-array prototype, backfill lengths on rewrite.
+Inline-only SSTs write no raw-size property and keep the normal input iterator.
+The table loads with the whole properties block; there is no separate decoded
+lookup map, but the larger property increases metadata I/O and resident memory.
 
 High-risk contracts:
 
