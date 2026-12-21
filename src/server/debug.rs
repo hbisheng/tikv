@@ -920,15 +920,26 @@ where
         validate_db_and_cf(db, cf)?;
         let db = self.get_db_from_type(db)?;
         let handle = box_try!(get_cf_handle(db.as_inner(), cf));
-        let start = if start.is_empty() { None } else { Some(start) };
-        let end = if end.is_empty() { None } else { Some(end) };
         info!("Debugger starts manual compact"; "db" => ?db, "cf" => cf);
         let mut opts = CompactOptions::new();
         opts.set_max_subcompactions(threads as i32);
         opts.set_exclusive_manual_compaction(false);
         opts.set_bottommost_level_compaction(bottommost.0);
-        db.as_inner()
-            .compact_range_cf_opt(handle, &opts, start, end);
+        // GC also calls CompactRange. Only mark explicitly bounded debug requests
+        // so manual backfill cannot be triggered by background maintenance.
+        if !start.is_empty() && !end.is_empty() && cf == CF_DEFAULT && db.as_inner().is_titan() {
+            box_try!(
+                db.as_inner()
+                    .compact_titan_debug_range(handle, &opts, start, end)
+            );
+        } else {
+            db.as_inner().compact_range_cf_opt(
+                handle,
+                &opts,
+                (!start.is_empty()).then_some(start),
+                (!end.is_empty()).then_some(end),
+            );
+        }
         info!("Debugger finishes manual compact"; "db" => ?db, "cf" => cf);
         Ok(())
     }
