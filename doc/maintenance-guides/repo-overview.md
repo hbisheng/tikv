@@ -199,7 +199,8 @@ Repository-wide metadata and state contracts include:
   optional SST meta block. TiKV uses them to build the range index. For
   missing lengths it counts encoded blob bytes until a rewrite can backfill
   the length. The default policy records known sizes and limits extra blob
-  reads to the key range requested by a bounded debug compaction.
+  reads to operator-requested compactions with both key bounds. These reads
+  can cover whole SSTs beyond the requested key range.
 
 Cross-component rule:
 

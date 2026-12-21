@@ -75,8 +75,9 @@ Each input iterator loads the block on its first lookup for a BlobIndex
 retained by compaction. Titan searches the sorted entries by blob address.
 If the length is missing or the format is unknown, Titan checks the GC
 cache. The online `blob-raw-size-backfill-mode` controls extra blob reads.
-Use `off` to keep known lengths without extra reads. In the default `manual` mode
-only bounded debug compactions can backfill, within the requested user keys.
+Use `off` to keep known lengths without extra reads. The default `manual` mode
+allows backfill only for operator requests with both bounds. All rewritten
+entries qualify, including keys outside the requested Region.
 `auto` also permits ordinary compactions and flushes. A positive online
 `blob-raw-size-backfill-rate` limits logical reads per second across builders
 in the CF. Waiting for this budget blocks the job. Zero adds no limit.

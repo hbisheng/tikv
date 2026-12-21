@@ -1067,8 +1067,9 @@
 
 ## Extra blob reads for missing sizes. Can be changed online.
 ## "off" keeps known sizes and records new ones without extra reads.
-## "manual" allows reads only within a bounded debug compaction, such as
-## tikv-ctl compact -r <region-id> -b force. Use force to rewrite bottommost SSTs.
+## "manual" allows reads for operator requests with both key bounds, such as
+## tikv-ctl compact -r <region-id> -b force. Backfill covers all rewritten
+## entries, including keys outside the requested Region in the same SST.
 ## "auto" also allows reads during normal compaction and flush.
 # blob-raw-size-backfill-mode = "manual"
 

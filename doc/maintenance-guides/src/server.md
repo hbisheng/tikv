@@ -125,8 +125,8 @@ High-risk service contracts:
 ### Status and diagnostics
 
 - `debug.rs` marks bounded Titan default CF compactions for manual raw-size
-  backfill. Keep the original user bounds because selected SSTs may be wider.
-  GC worker compactions must not carry this marker.
+  backfill. The marker applies to the entire compaction. GC worker
+  compactions must not carry it.
 
 - `status_server/mod.rs` exposes HTTP endpoints for config, metrics, profiles,
   resource-manager state, pause/resume, and debugging.
